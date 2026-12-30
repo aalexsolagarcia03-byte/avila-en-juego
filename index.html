@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ávila en Juego</title>
+<meta name="claude:search" content="App móvil para encontrar y organizar partidos en las instalaciones deportivas de Ávila. Se ven partidos a los que faltan jugadores, se filtra, se crean partidos, se consultan los propios y un perfil con puntos y logros. Se abre con el título en amarillo y un plano real de la ciudad, con zoom, donde cada instalación enseña sus partidos. Azul pista y amarillo pelota. Prototipo con partidos de ejemplo, parecido a Playtomic.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@800&family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#0b1530);--ink:light-dark(#0d1b3e,#eef3ff);--soft:light-dark(#51607f,#aebbd9);
+--line:light-dark(#cfd8ec,#2a3a66);--panel:light-dark(#edf2ff,#142247);
+--court:light-dark(#1450c8,#1a48a8);--act:light-dark(#1450c8,#8fb4ff);--onact:light-dark(#fff,#0b1530);
+--ball:#dcf23a;--night:#0d1b3e;
+--err:light-dark(#b3261e,#ffb4ab)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Semi Condensed",Barlow,sans-serif;font-weight:700;line-height:1.08;margin:0}
+h1{font-size:2.25rem}h2{font-size:1.6rem}h3{font-size:1.3rem}p{margin:0}
+main{max-width:720px;margin:auto;padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+section{padding:24px 16px 0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+.btn{min-height:46px;padding:8px 20px;border:0;border-radius:10px;background:var(--act);color:var(--onact);font-weight:600}
+.btn.alt{background:none;border:2px solid var(--act);color:var(--act)}
+.btn.bad{background:none;border:2px solid var(--err);color:var(--err)}
+.btn:disabled{opacity:.55;cursor:default}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sp{justify-content:space-between}
+.soft{color:var(--soft)}.small{font-size:.875rem}
+/* cabecera y mapa */
+#top{background:var(--court);color:#fff;padding:20px 16px 16px}
+#top h1{font:800 min(calc((100vw - 32px)/5.95),5.6rem)/.95 "Barlow Condensed","Barlow Semi Condensed",sans-serif;text-transform:uppercase;white-space:nowrap;color:var(--ball)}
+#top p{margin-top:8px;font-size:1.05rem}
+#caja{height:clamp(390px,56vh,560px);background:var(--panel)}
+#mapa{position:relative;height:100%;z-index:0;font:inherit;background:var(--panel)}
+#mapa.gran{position:fixed;inset:0;height:auto;z-index:7}
+.leaflet-container a.leaflet-active,.leaflet-marker-icon:focus-visible .pin{outline:3px solid var(--night);outline-offset:2px}
+@media(max-width:350px){nav a{font-size:.8125rem!important}}
+.mb{display:grid;gap:8px}
+.mb button{width:46px;height:46px;display:grid;place-items:center;border:0;border-radius:12px;background:#fff;color:var(--night);box-shadow:0 2px 0 #0d1b3e55}
+.mb svg{width:24px;height:24px}
+#mapa .leaflet-control-attribution{background:light-dark(#ffffffd9,#0b1530d9);color:var(--soft);font-size:11px}#mapa .leaflet-control-attribution a{color:inherit}
+.pin{position:absolute;left:0;bottom:9px;translate:-50%;min-height:42px;display:flex;align-items:center;gap:7px;padding:5px 12px 5px 5px;border-radius:22px;background:var(--court);color:#fff;font:600 .9rem/1.1 Barlow,sans-serif;white-space:nowrap;box-shadow:0 0 0 2px #fff,0 4px 8px #0d1b3e66;cursor:pointer}
+.pin::after{content:"";position:absolute;left:50%;top:100%;translate:-50%;border:9px solid transparent;border-top-color:var(--court);border-bottom:0;filter:drop-shadow(0 2px 0 #fff)}
+.pin.abajo{bottom:auto;top:9px}.pin.abajo::after{top:auto;bottom:100%;border:9px solid transparent;border-bottom-color:var(--court);border-top:0;filter:drop-shadow(0 -2px 0 #fff)}
+.pin b{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--ball);color:var(--night);font-size:1rem}
+.pin.none b{background:#dde3f0}
+#aviso{display:flex;align-items:center;gap:14px;width:100%;padding:14px 16px;border:0;background:var(--ball);color:var(--night);text-align:left}
+#aviso svg{width:30px;height:30px;flex:none}#aviso span{flex:1}
+/* mis partidos */
+.next{margin-top:16px;padding:20px 18px;border-radius:18px;background:var(--court);color:#fff}
+.next h2{font-size:2rem;margin:2px 0 6px}.next .cu{font:700 1.3rem/1.2 "Barlow Semi Condensed",sans-serif;color:var(--ball)}
+.next .bar{margin:16px 0 6px}.next .row{margin-top:16px}
+.next .btn{background:var(--ball);color:var(--night)}.next .btn.alt{background:none;border-color:#fff;color:#fff}
+a.btn{display:inline-grid;place-items:center;text-decoration:none}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:16px;padding:4px;border-radius:12px;background:var(--panel)}
+.seg button{min-height:44px;border:0;border-radius:9px;background:none;font-weight:600}.seg [aria-pressed=true]{background:var(--act);color:var(--onact)}
+.dia{margin:26px 0 -8px;font-size:1.15rem;color:var(--soft)}
+/* partidos */
+.list{list-style:none;margin:14px 0 0;padding:0}
+.m{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:16px 0;border-top:1px solid var(--line)}
+.m:first-child{border-top:0}
+.m .ic{width:56px;height:56px;border-radius:14px;background:var(--court);color:#fff;display:grid;place-items:center}
+.m .ic svg{width:32px;height:32px}
+.m .open{border:0;background:none;padding:0;text-align:left;min-height:44px}
+.m .open:hover h3{text-decoration:underline}
+.left{display:inline-block;padding:1px 9px;border-radius:7px;background:var(--panel);font-weight:600;font-size:.875rem}
+.left.hot{background:var(--ball);color:var(--night)}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:14px -16px 0;padding:3px 16px 8px}
+.chips button{flex:none;min-height:44px;padding:6px 16px;border-radius:22px;border:1.5px solid var(--line);background:none;font-weight:500}
+.chips [aria-pressed=true]{background:var(--act);border-color:var(--act);color:var(--onact)}
+.empty{padding:26px 18px;margin-top:14px;background:var(--panel);border-radius:14px}
+.empty .btn{margin-top:14px}
+/* formularios */
+label{display:block;font-weight:600;margin-top:18px}
+input,select,textarea{width:100%;min-height:48px;margin-top:6px;padding:10px 12px;font-size:1rem;font-weight:400;border:1.5px solid var(--line);border-radius:10px;background:var(--bg)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 14px}
+.err{color:var(--err);font-weight:600;min-height:1.5em;margin-top:12px}
+.ok{display:flex;gap:12px;align-items:flex-start;font-weight:400}.ok input{flex:none;width:24px;min-height:24px;height:24px;margin:0;accent-color:var(--act)}.lk{border:0;background:none;padding:0;color:var(--act);text-decoration:underline}
+/* perfil */
+#pband{background:var(--court);color:#fff;padding:26px 16px}
+#pband .btn{background:var(--ball);color:var(--night)}
+.pts{font:700 4rem/1 "Barlow Semi Condensed",sans-serif}
+.bar{height:10px;border-radius:5px;background:#ffffff40;overflow:hidden;margin:10px 0 6px}.bar i{display:block;height:100%;background:var(--ball)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:20px}
+.stats b{display:block;font:700 1.7rem/1.1 "Barlow Semi Condensed",sans-serif}
+.ach{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;align-items:center;padding:13px 0;border-top:1px solid var(--line)}
+.ach:first-of-type{border-top:0}
+.ach svg{width:44px;height:44px}.ach.no svg{opacity:.35}
+/* navegación */
+nav{position:fixed;inset:auto 0 0;z-index:5;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav div{max-width:720px;margin:auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+nav a{display:grid;justify-items:center;gap:2px;padding:9px 0 8px;min-height:62px;font:600 .875rem/1.4 "Barlow Semi Condensed",sans-serif;position:relative;white-space:nowrap;color:var(--soft);text-decoration:none}
+nav svg{width:26px;height:26px}nav a[aria-current]{color:var(--act)}
+nav a b{position:absolute;top:4px;left:calc(50% + 7px);min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--ball);color:var(--night);font-size:.8125rem;line-height:20px;text-align:center}
+dialog{border:0;padding:22px 18px calc(22px + env(safe-area-inset-bottom,0px));width:100%;max-width:560px;max-height:88%;overflow:auto;background:var(--bg);color:var(--ink);border-radius:20px 20px 0 0;margin:auto auto 0}
+dialog::backdrop{background:#0d1b3e99}
+@media(min-width:700px){dialog{border-radius:20px;margin:auto}}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;margin:18px 0}dt{color:var(--soft)}dd{margin:0;font-weight:500}
+.seats{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 20px;padding:0;list-style:none}
+.seats li{padding:5px 12px;border-radius:18px;background:var(--panel);font-weight:500}
+.seats .free{background:none;border:1.5px dashed var(--soft);color:var(--soft)}.seats .me{background:var(--ball);color:var(--night)}
+#toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom,0px));translate:-50%;z-index:9;width:max-content;max-width:calc(100% - 32px);padding:12px 18px;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:500}
+#toast:empty{display:none}
+</style></head><body>
+<main id="app" tabindex="-1" style="outline:0"></main>
+<nav aria-label="Secciones"><div id="tabs"></div></nav>
+<dialog id="dlg" aria-labelledby="dt"></dialog>
+<div id="toast" role="status"></div>
+<script src="mapa.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
+<script>
+{
+/* ───────── 1. DATOS FIJOS ───────── */
+/* Coordenadas sacadas de Overture Maps. abajo:1 pone la etiqueta por debajo del punto para que no se pisen. */
+const INST=[
+ {id:'norte',n:'Ciudad Deportiva Zona Norte',c:'Zona Norte',la:40.66345,lo:-4.68705},
+ {id:'antonio',n:'Pabellón de San Antonio',c:'San Antonio',la:40.65793,lo:-4.68896},
+ {id:'cum',n:'CUM Carlos Sastre',c:'CUM Carlos Sastre',la:40.63815,lo:-4.6915,abajo:1},
+ {id:'t88',n:'Centro 88 Torreones',c:'88 Torreones',la:40.64464,lo:-4.68792,abajo:1},
+ {id:'sur',n:'Ciudad Deportiva Sur',c:'Zona Sur',la:40.64681,lo:-4.68617}];
+/* Sitios con nombre en el plano: nombre, latitud, longitud, zoom desde el que se ve */
+const LUG=[['Catedral',40.65581,-4.69722,13],['Los Cuatro Postes',40.65954,-4.71106,13],['Estación de tren',40.65719,-4.68331,14],['Basílica de San Vicente',40.658,-4.696,15],['Santo Tomás',40.65025,-4.68852,14],['Plaza del Mercado Chico',40.65641,-4.70023,15],['Lienzo Norte',40.66052,-4.70621,14],['Plaza de toros',40.64674,-4.70341,14],['Universidad Católica',40.66706,-4.70489,14],['Hospital Ntra. Sra. de Sonsoles',40.66578,-4.66675,14],['Hospital Provincial',40.64983,-4.69258,15],['Estación de autobuses',40.65913,-4.6825,15],['Convento de Santa Teresa',40.65549,-4.70244,15],['Puerta del Alcázar',40.65448,-4.69719,16],['Puerta del Carmen',40.65862,-4.70276,16],['Puerta de San Vicente',40.65759,-4.69718,16],['Puerta del Rastro',40.65445,-4.70097,16],['Puerta del Puente',40.65741,-4.70725,16]];
+const I=p=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const DEP={
+ futsal:{n:'Fútbol sala',max:10,i:I('<circle cx="12" cy="12" r="9"/><path d="m12 8 3.6 2.6-1.4 4.2H9.8l-1.4-4.2zM12 3v5M20.5 9.3l-4.9 1.3M17.3 19l-3.1-4.2M6.7 19l3.1-4.2M3.5 9.3l4.9 1.3"/>')},
+ padel:{n:'Pádel',max:4,i:I('<path d="M9.5 2.8c4 0 6.5 2.6 6.5 6 0 3-2 5.2-4.6 6.2l-.6 2.2H8.2L7.6 15C5 14 3 11.8 3 8.800c0-3.4 2.5-6 6.5-6zM8.5 17.200h2.300V21H8.500z"/><path d="M7 7h.01M12 7h.01M9.5 9.500h.01M7 11.500h.01M12 11.500h.01"/><circle cx="19" cy="17" r="2.2"/>')},
+ basket:{n:'Baloncesto',max:10,i:I('<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.600c4 3.6 4 9.2 0 12.800M18.4 5.600c-4 3.6-4 9.2 0 12.8"/>')},
+ tenis:{n:'Tenis',max:4,i:I('<circle cx="12" cy="12" r="9"/><path d="M4.5 7c4.5.5 7 4 5.5 13.800M19.5 17c-4.5-.5-7-4-5.5-13.8"/>')},
+ voley:{n:'Voleibol',max:12,i:I('<circle cx="12" cy="12" r="9"/><path d="M12 12c-1-4 0-7 2-8.800M12 12c4-1 7 0 8.8 2M12 12c-3 3-6 3.8-8.8 2.500M7 4.500c-1.5 3-1 6 1.5 8.800M20 8c-3-1.5-6-1-8.3.500M9.5 20.500c3 .2 5.5-1.5 6.5-4.8"/>')},
+ correr:{n:'Correr',max:20,i:I('<circle cx="15" cy="4.5" r="1.8"/><path d="m7 9.5 4-2.5 3 1.5-2.5 5 3.5 2.5-1 5M11.5 13.5 9.5 17H5M14 8.500l1.5 2.500H19"/>')},
+ senior:{n:'Gimnasia senior',max:20,i:I('<circle cx="12" cy="4.5" r="1.8"/><path d="M4 8.5 12 10l8-1.500M12 10v5l-3.5 6M12 15l3.5 6"/>')},
+ adaptado:{n:'Multideporte adaptado',max:16,i:I('<circle cx="10" cy="4.5" r="1.8"/><path d="M10 8v6h5l2.5 5H20M10 10.500h5M7.5 12a5 5 0 1 0 7 6"/>')}};
+const NIV=['Todos los niveles','Iniciación','Intermedio','Avanzado'];
+const PTS={jugar:10,organizar:5};
+/* Partidos de ejemplo: día desde hoy, hora, deporte, instalación, plazas, nivel, nota, jugadores */
+const EJ=[
+ [0,'20:30','futsal','antonio',10,2,'Nos falla gente a última hora. Traed camiseta clara y oscura.',['Marcos','Lucía','Javi','Sergio','Nerea','Pablo','Rubén','Iker','Dani']],
+ [1,'19:00','padel','t88',4,1,'Partido tranquilo, da igual si llevas poco jugando.',['Elena','Raúl','Marta']],
+ [1,'18:00','basket','cum',10,0,'Cinco contra cinco a media pista si no llegamos.',['Hugo','Inés','Álvaro','Sara','Mario','Noa','Adrián','Leire']],
+ [2,'11:00','senior','antonio',20,0,'Movilidad, equilibrio y fuerza suave con técnico. Calzado cerrado y agua.',['Carmen','Julián','Pilar','Tomás','Rosa','Ángel','Mercedes'],1],
+ [2,'20:00','correr','norte',20,1,'Rodaje suave de 5 km. Nadie se queda atrás.',['Clara','Diego','Vera','Óscar']],
+ [3,'17:30','adaptado','sur',16,0,'Sesión con técnico, adaptada a movilidad reducida, visual e intelectual.',['Andrés','Lola','Bruno','Irene','Gonzalo'],1],
+ [3,'19:30','tenis','norte',2,2,'Busco rival para un set largo.',['Teo']],
+ [5,'10:30','voley','cum',12,0,'Mixto. Montamos la red entre todos.',['Alba','Nico','Paula','Unai','Candela','Jorge']]];
+
+/* ───────── 2. ALMACÉN ─────────
+   Todo lo que lee o guarda la app pasa por aquí. Hay dos almacenes con las mismas funciones:
+   - nube: partidos compartidos, en Supabase (tablas y permisos en base-de-datos.sql).
+   - demo: ejemplos guardados en este dispositivo. Solo se usa dentro de claude.ai, que no deja conectar con servidores. */
+const NUBE={url:'https://kagggwmdlxrmjckxsbrp.supabase.co',clave:'sb_publishable_ji-RVGvEM-Z1AtDOuQt8tg_8rbIG4X0'}; // clave pública: puede verse
+const DEMO=!!window.claude||/claude/.test(location.hostname);
+const FALLOS={SIN_SESION:'Entra otra vez para continuar',SIN_NOMBRE:'Pon tu nombre antes de seguir',NO_EXISTE:'Ese partido ya no existe',YA_EMPEZO:'Ese partido ya ha empezado',COMPLETO:'Ya no quedan plazas en este partido',ERES_ORGANIZADOR:'Lo organizas tú: puedes anularlo',FECHA_NO_VALIDA:'Elige una fecha de los próximos 90 días',DEMASIADOS:'Ya organizas 10 partidos. Espera a que se jueguen',NO_PERMITIDO:'No se ha podido cambiar ese partido',NOMBRE_NO_VALIDO:'El nombre debe tener entre 1 y 24 letras'};
+const nube=()=>{
+ let db,ses=null,est='cargando',s={nombre:'',partidos:[]},foto='',met;
+ const rpc=async(f,a)=>{const{data,error}=await db.rpc(f,a);if(error){const k=Object.keys(FALLOS).find(k=>error.message===k);throw Error(k?FALLOS[k]:'No se ha podido guardar. Revisa la conexión y prueba otra vez')}return data};
+ const carga=async()=>{try{if(!db)throw 0;const d=await rpc('tablero'),n=JSON.stringify(d),cambia=n!==foto||est!=='ok';foto=n;est='ok';s={nombre:d.nombre||'',partidos:d.partidos};return cambia}catch{const c=est==='cargando';if(c)est='error';return c}};
+ return{nube:1,estado:()=>est,carga,
+  reintentar(){est='cargando'},
+  async arranca(alCambiar){if(!window.supabase){est='error';return}
+   db=supabase.createClient(NUBE.url,NUBE.clave,{auth:{flowType:'pkce'}});
+   ses=(await db.auth.getSession()).data.session;
+   db.auth.onAuthStateChange((e,n)=>{const antes=ses?.user.id;ses=n;if(antes!==n?.user.id)setTimeout(alCambiar)});await carga()},
+  dentro:()=>!!ses,anonimo:()=>!!ses?.user.is_anonymous,
+  sugerido:()=>{const u=ses?.user.user_metadata||{};return(u.given_name||(u.full_name||u.name||'').split(' ')[0]||'').slice(0,24)},
+  async metodos(){if(!met){const r=await fetch(NUBE.url+'/auth/v1/settings',{headers:{apikey:NUBE.clave}});if(!r.ok)throw Error('No hay conexión con el servidor');const e=(await r.json()).external||{};met={google:!!e.google,anon:!!e.anonymous_users}}return met},
+  async entrar(modo){const r=modo==='google'?await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}}):await db.auth.signInAnonymously();
+   if(r.error)throw Error('No se ha podido entrar. Prueba dentro de un rato');if(modo!=='google'){ses=r.data.session;await carga()}},
+  async cerrarSesion(){await db.auth.signOut({scope:'local'});ses=null;await carga()},
+  async borrar(){await rpc('borrar_mi_cuenta');await this.cerrarSesion()},
+  yo:()=>({nombre:s.nombre}),partidos:()=>s.partidos,get:id=>s.partidos.find(p=>p.id===id),
+  hechos:()=>Object.fromEntries(s.partidos.filter(p=>p.jugo!=null).map(p=>[p.id,p.jugo?1:0])),
+  async nombre(n){await rpc('poner_nombre',{nuevo:n});await carga()},
+  async unirse(id){try{await rpc('unirse',{cual:id});return true}finally{await carga()}},
+  async salir(id){try{await rpc('salir',{cual:id})}finally{await carga()}},
+  async crear(p){const id=await rpc('crear_partido',{deporte:p.dep,instalacion:p.inst,empieza:new Date(p.t).toISOString(),plazas:p.plazas,nivel:p.niv,nota:p.nota});await carga();return{id}},
+  async anular(id){try{await rpc('anular_partido',{cual:id})}finally{await carga()}},
+  async confirmar(id,si){try{await rpc('confirmar',{cual:id,si:!!si})}finally{await carga()}}}
+};
+const demo=()=>{
+ const K='avila-en-juego-v1';let s;
+ const save=()=>{try{localStorage.setItem(K,JSON.stringify(s))}catch{}};
+ const at=(d,h)=>{const t=new Date(),[H,M]=h.split(':');t.setDate(t.getDate()+d);t.setHours(H,M,0,0);return t.getTime()};
+ const ejemplos=()=>{const now=Date.now();
+  return EJ.map(([d,h,dep,inst,plazas,niv,nota,j,tec],k)=>{let t=at(d,h);if(t<now+36e5)t=at(d+7,h);
+   return{id:'ej-'+k+'-'+t,ej:1,dep,inst,t,plazas,niv,nota,tec:tec||0,org:j[0],jug:j}})};
+ const nuevo=()=>({yo:{nombre:''},hechos:{},partidos:[...ejemplos(),
+  {id:'ej-pasado',ej:1,dep:'futsal',inst:'cum',t:at(-1,'19:00'),plazas:10,niv:0,nota:'',tec:0,org:'Javi',jug:['Javi','Nerea','Pablo','Lucía','Iker','Dani','Rubén','Sara','Hugo'],yo:1}]});
+ try{s=JSON.parse(localStorage.getItem(K))}catch{}
+ if(!s||!Array.isArray(s.partidos))s=nuevo();
+ const now=Date.now();
+ s.partidos=s.partidos.filter(p=>p.yo||p.t>now);
+ if(s.partidos.filter(p=>p.ej&&!p.yo).length<4){const ids=new Set(s.partidos.map(p=>p.id));s.partidos.push(...ejemplos().filter(p=>!ids.has(p.id)))}
+ save();
+ const get=id=>s.partidos.find(p=>p.id===id);
+ return{
+  estado:()=>'ok',dentro:()=>true,sugerido:()=>'',async arranca(){},async carga(){return false},
+  yo:()=>s.yo,partidos:()=>s.partidos,get,hechos:()=>s.hechos,
+  nombre(n){s.yo.nombre=n;save()},
+  unirse(id){const p=get(id);if(!p||p.yo||libres(p)<1||p.t<Date.now())return false;p.yo=1;save();return true},
+  salir(id){const p=get(id);if(p){p.yo=0;save()}},
+  crear(p){p={...p,id:'p-'+Date.now(),org:null,mio:1,yo:1,jug:[],tec:0};s.partidos.push(p);save();return p},
+  anular(id){s.partidos=s.partidos.filter(p=>p.id!==id);save()},
+  confirmar(id,si){s.hechos[id]=si?1:0;save()},
+  reiniciar(){s=nuevo();save()}}
+};
+const almacen=DEMO?demo():nube();
+
+/* ───────── 3. UTILIDADES ───────── */
+const $=q=>document.querySelector(q),app=$('#app'),dlg=$('#dlg');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const inst=id=>INST.find(i=>i.id===id)||INST[0];
+const ocup=p=>p.n??p.jug.length+(p.yo?1:0),libres=p=>p.plazas-ocup(p);
+const dia=t=>{const a=new Date(t),b=new Date();a.setHours(0,0,0,0);b.setHours(0,0,0,0);const d=Math.round((a-b)/864e5);
+ if(d===0)return'Hoy';if(d===1)return'Mañana';if(d===-1)return'Ayer';
+ const x=new Date(t).toLocaleDateString('es-ES',{weekday:'short',day:'numeric',month:'short'});return x[0].toUpperCase()+x.slice(1)};
+const hora=t=>new Date(t).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+const faltan=n=>n<1?'Completo':n===1?'Falta 1':'Faltan '+n;
+const futuros=()=>almacen.partidos().filter(p=>p.t>Date.now()).sort((a,b)=>a.t-b.t);
+const isoDia=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+let tt;const toast=m=>{$('#toast').textContent=m;clearTimeout(tt);tt=setTimeout(()=>$('#toast').textContent='',3500)};
+const mapaDe=i=>`https://www.google.com/maps/search/?api=1&query=${i.la},${i.lo}`;
+let MP='prox';
+const F={dep:'',niv:'',inst:'',q:''};
+const vacio=()=>{const d=new Date();d.setDate(d.getDate()+1);return{dep:'futsal',inst:'cum',dia:isoDia(d),hora:'19:00',plazas:10,niv:0,nota:''}};
+let B=vacio();
+
+/* Lo que se ve mientras no hay datos o no se ha entrado */
+const espera=()=>almacen.estado()==='ok'?'':almacen.estado()==='error'?'<div class="empty"><h3>No hay conexión</h3><p>No hemos podido cargar los partidos.</p><button class="btn" data-otra>Reintentar</button></div>':'<div class="empty"><p>Cargando partidos…</p></div>';
+const fuera=t=>espera()||(almacen.dentro()?'':`<div class="empty"><h3>Entra para empezar</h3><p>${t}</p><button class="btn" data-entrar>Entrar</button></div>`);
+const fila=p=>{const n=libres(p),d=DEP[p.dep];return`<li class="m"><span class="ic">${d.i}</span>
+ <button class="open" data-ver="${esc(p.id)}"><h3>${d.n}</h3><span>${dia(p.t)}, ${hora(p.t)}</span><br><span class="soft">${esc(inst(p.inst).n)}</span><br>
+ <span class="left ${n>0&&n<3?'hot':''}">${faltan(n)}</span>${p.tec?' <span class="left">Con técnico</span>':''}</button>
+ ${p.yo?`<span class="soft"><b>${p.mio?'Organizas':'Apuntado'}</b></span>`:n>0?`<button class="btn" data-unir="${esc(p.id)}" aria-label="Unirme a ${d.n}, ${dia(p.t)} ${hora(p.t)}">Unirme</button>`:''}</li>`};
+
+/* ───────── 4. PANTALLAS ───────── */
+
+/* Plano: MAPA (mapa.js) trae las formas; aquí se pintan en teselas de Leaflet. */
+const mapa=(()=>{
+ const el=document.createElement('div');el.id='mapa';el.setAttribute('aria-label','Mapa de Ávila con las instalaciones');
+ let m,grid,pins={},capas,vias,nombres=[];const cache={};
+ const oscuro=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme:dark)').matches};
+ const COL=()=>oscuro()?{bg:'#17233f',campo:'#1b3038',verde:'#1f4a3d',escuela:'#25304f',indus:'#1f2a48',plaza:'#34426a',pista:'#2f6fe0',agua:'#1f5c8c',edif:'#2b3a63',edifb:'#3a4a78',via:'#475886',viab:'#121c36',gran:'#94804a',granb:'#121c36',peat:'#53628e',tren:'#7685ab',mur:'#d9a667',murb:'#6b4a26',txt:'#dfe7fb',halo:'#121c36',ptxt:'#9fdcbb'}
+  :{bg:'#eef0f4',campo:'#dfe9d3',verde:'#bfe3b0',escuela:'#e9e4f0',indus:'#e4e5ea',plaza:'#f8f8fb',pista:'#6ea8f7',agua:'#93cff0',edif:'#d3d7e1',edifb:'#bcc2d0',via:'#fff',viab:'#c4cad7',gran:'#ffd77d',granb:'#d9a83f',peat:'#aab2c4',tren:'#8791a8',mur:'#b3763a',murb:'#6f4419',txt:'#26355a',halo:'#fff',ptxt:'#2c6b35'};
+ const X=lo=>(lo+180)/360*256,Y=la=>{const r=Math.sin(la*Math.PI/180);return(.5-Math.log((1+r)/(1-r))/(4*Math.PI))*256};
+ const dec=t=>{const o=[];let i=0,x=0,y=0;const n=()=>{let r=0,s=0,b;do{b=t.charCodeAt(i++)-63;r|=(b&31)<<s;s+=5}while(b>=32);return r&1?~(r>>1):r>>1};
+  while(i<t.length){x+=n();y+=n();o.push(X(-4.77+x/1e5),Y(40.615+y/1e5))}return o};
+ const forma=l=>{let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const p of l)for(let i=0;i<p.length;i+=2){a=Math.min(a,p[i]);c=Math.max(c,p[i]);b=Math.min(b,p[i+1]);d=Math.max(d,p[i+1])}return{l,a,b,c,d}};
+ const FN='600 12px Barlow,sans-serif',FL='600 13px "Barlow Semi Condensed",Barlow,sans-serif';
+ const med=document.createElement('canvas').getContext('2d');
+ /* Decide una sola vez por nivel de zoom qué nombres caben sin pisarse */
+ const rotulos=z=>{if(cache[z])return cache[z];const S=2**z,out=[],oc=[];
+  const cabe=bs=>{if(bs.some(b=>oc.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1])))return false;oc.push(...bs);return true};
+  med.font=FL;for(const[t,la,lo,min,k]of nombres)if(z>=min){const x=X(lo)*S,y=Y(la)*S,w=med.measureText(t).width/2+4;if(cabe([[x-w,y-9,x+w,k?y+9:y+20]]))out.push({t,x,y,k:k||'l',w})}
+  med.font=FN;for(const v of vias){if(!v.n||z<[14,15,15,16,17,16,18][v.k])continue;const w=med.measureText(v.n).width;let hechas=0;
+   for(const f of v.fs){if(hechas>1)break;const p=f.l[0],L=[0];for(let i=2;i<p.length;i+=2)L.push(L[L.length-1]+Math.hypot(p[i]-p[i-2],p[i+1]-p[i-1])*S);const T=L[L.length-1];if(T<w+16)continue;
+    const en=d=>{let i=1;while(i<L.length-1&&L[i]<d)i++;const q=(d-L[i-1])/((L[i]-L[i-1])||1);return[(p[2*i-2]+(p[2*i]-p[2*i-2])*q)*S,(p[2*i-1]+(p[2*i+1]-p[2*i-1])*q)*S]};
+    for(const c of[.5,.3,.7]){const d=T*c;if(d<w/2+4||d>T-w/2-4)continue;const A=en(d-w/2),B=en(d+w/2),C=en(d);if(Math.hypot(B[0]-A[0],B[1]-A[1])<w*.96)continue;
+     let g=Math.atan2(B[1]-A[1],B[0]-A[0]);if(Math.abs(g)>Math.PI/2)g+=Math.PI;const bs=[];for(let k=0;k<=w;k+=10){const q=k/w;const x=A[0]+(B[0]-A[0])*q,y=A[1]+(B[1]-A[1])*q;bs.push([x-7,y-7,x+7,y+7])}
+     if(cabe(bs)){out.push({t:v.n,x:(A[0]+B[0]+2*C[0])/4,y:(A[1]+B[1]+2*C[1])/4,g,k:'v',w:w/2});hechas++;break}}}}
+  return cache[z]=out};
+ const pinta=(cv,co)=>{const r=Math.min(3,Math.max(2,devicePixelRatio||1)),N=256,S=2**co.z,ox=co.x*N,oy=co.y*N,z=co.z,k=COL(),c=cv.getContext('2d');cv.width=cv.height=N*r;c.scale(r,r);
+  c.fillStyle=k.bg;c.fillRect(0,0,N,N);c.lineJoin=c.lineCap='round';
+  const M=14/S,x0=ox/S-M,y0=oy/S-M,x1=(ox+N)/S+M,y1=(oy+N)/S+M,ve=f=>f.c>=x0&&f.a<=x1&&f.d>=y0&&f.b<=y1;
+  const traza=(fs,cerrar)=>{c.beginPath();for(const f of fs)if(ve(f))for(const p of f.l){c.moveTo(p[0]*S-ox,p[1]*S-oy);for(let i=2;i<p.length;i+=2)c.lineTo(p[i]*S-ox,p[i+1]*S-oy);if(cerrar)c.closePath()}};
+  const area=(n,col)=>{c.fillStyle=col;traza(capas[n],1);c.fill('evenodd')};
+  const e=2**(z-15),li=(fs,col,w,dash)=>{c.strokeStyle=col;c.lineWidth=w;c.setLineDash(dash||[]);traza(fs);c.stroke();c.setLineDash([])};
+  for(const n of['campo','indus','escuela','verde','plaza'])area(n,k[n]);
+  li(capas.arroyo,k.agua,Math.max(1,1.5*e));li(capas.rio,k.agua,Math.max(3,5*e));area('agua',k.agua);area('pista',k.pista);
+  if(z>=17){c.strokeStyle='#ffffffcc';c.lineWidth=1.5;traza(capas.pista,1);c.stroke()}
+  if(z>=14){area('edif',k.edif);if(z>=16){c.strokeStyle=k.edifb;c.lineWidth=1;traza(capas.edif,1);c.stroke()}}
+  const an=[7,6,4.6,3.6,2,3],W=q=>Math.max([2.4,1.9,1.3,.7,.4,.8][q],an[q]*e);
+  if(z>=16)li(vias.g[6],k.peat,1.2,[4,4]);
+  const orden=z>=14?[4,5,3,2,1,0]:[3,2,1,0];
+  if(z>=14)for(const q of orden)li(vias.g[q],q<1?k.granb:k.viab,W(q)+(z>15?2:1.4));
+  for(const q of orden)li(vias.g[q],q<1?k.gran:k.via,W(q));
+  li(capas.tren,k.tren,Math.max(1.4,2.4*e));li(capas.tren,k.bg,Math.max(.7,1.2*e),[6,6]);
+  c.strokeStyle=k.murb;c.lineWidth=Math.max(4,5*e);traza(capas.muralla,1);c.stroke();c.strokeStyle=c.fillStyle=k.mur;c.lineWidth=Math.max(2.4,2.6*e);c.stroke();c.fill();
+  c.textAlign='center';c.textBaseline='middle';c.strokeStyle=k.halo;c.lineWidth=3.5;
+  for(const t of rotulos(z)){const x=t.x-ox,y=t.y-oy;if(x<-t.w-10||x>N+t.w+10||y<-t.w-20||y>N+t.w+20)continue;c.save();c.translate(x,y);
+   if(t.k==='v'){c.rotate(t.g);c.font=FN;c.fillStyle=k.txt}else{c.font=FL;c.fillStyle=t.k==='p'?k.ptxt:k.txt;if(t.k==='l'){c.beginPath();c.arc(0,0,4,0,7);c.stroke();c.fill();c.translate(0,13)}}
+   c.strokeText(t.t,0,0);c.fillText(t.t,0,0);c.restore()}
+ };
+ const ico={mas:'<path d="M12 5v14M5 12h14"/>',menos:'<path d="M5 12h14"/>',todo:'<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/>',gran:'<path d="M9 3H3v6M15 21h6v-6M3 3l7 7M21 21l-7-7"/>',peq:'<path d="M4 10h6V4M20 14h-6v6M10 10 3 3M14 14l7 7"/>'};
+ const LIM=[[40.6155,-4.7695],[40.6945,-4.6105]],tope=()=>m.setMinZoom(Math.max(13,m.getBoundsZoom(LIM,true)));
+ const caja=L=>L.latLngBounds(INST.map(i=>[i.la,i.lo]));
+ const todo=()=>m.fitBounds(caja(L),{paddingTopLeft:[64,58],paddingBottomRight:[64,84],maxZoom:16});
+ const grande=v=>{el.classList.toggle('gran',v);document.body.style.overflow=v?'hidden':'';const b=el.querySelector('[data-m=gran]');b.innerHTML=I(v?ico.peq:ico.gran);b.ariaLabel=v?'Reducir mapa':'Ampliar mapa';m.invalidateSize();todo()};
+ const crea=()=>{
+  capas={};for(const n of['campo','verde','pista','escuela','plaza','indus','agua','edif','muralla'])capas[n]=MAPA[n].map(a=>forma(a.map(dec)));
+  for(const n of['rio','arroyo','tren'])capas[n]=MAPA[n].map(t=>forma([dec(t)]));
+  vias=MAPA.vias.map(([k,n,...t])=>({k,n,fs:t.map(x=>forma([dec(x)])).sort((a,b)=>(b.c-b.a+b.d-b.b)-(a.c-a.a+a.d-a.b))})).sort((a,b)=>a.k-b.k);
+  vias.g=[0,1,2,3,4,5,6].map(q=>vias.filter(v=>v.k===q).flatMap(v=>v.fs));
+  nombres=[...LUG,...MAPA.nombres.map(([t,la,lo])=>[t,la,lo,15,'p'])];
+  m=L.map(el,{zoomControl:false,scrollWheelZoom:false,minZoom:13,maxZoom:18,zoomSnap:.25,zoomDelta:1,maxBounds:LIM,maxBoundsViscosity:1,fadeAnimation:false});
+  m.attributionControl.setPrefix(false).addAttribution('Mapa: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>, Overture Maps');
+  tope();m.on('resize',tope);todo();
+  grid=new(L.GridLayer.extend({createTile(co){const cv=document.createElement('canvas');pinta(cv,co);return cv}}))({minZoom:13,maxZoom:18,keepBuffer:1}).addTo(m);
+  const B=L.control({position:'topright'});B.onAdd=()=>{const d=L.DomUtil.create('div','mb');d.innerHTML=[['gran','Ampliar mapa'],['mas','Acercar'],['menos','Alejar'],['todo','Ver todas las instalaciones']].map(([k,n])=>`<button data-m="${k}" aria-label="${n}">${I(ico[k])}</button>`).join('');L.DomEvent.disableClickPropagation(d);
+   d.onclick=e=>{const b=e.target.closest('button');if(!b)return;({gran:()=>grande(!el.classList.contains('gran')),mas:()=>m.zoomIn(),menos:()=>m.zoomOut(),todo})[b.dataset.m]()};return d};B.addTo(m);
+  for(const i of INST){pins[i.id]=L.marker([i.la,i.lo],{icon:L.divIcon({className:'',iconSize:[0,0],html:''}),riseOnHover:true}).addTo(m).on('click',()=>verInst(i.id))}
+  const re=()=>{for(const z in cache)delete cache[z];grid.redraw()};
+  document.fonts?.ready.then(re);matchMedia('(prefers-color-scheme:dark)').addEventListener('change',re);new MutationObserver(re).observe(document.documentElement,{attributeFilter:['data-theme']});
+  addEventListener('keydown',e=>{if(e.key==='Escape'&&!dlg.open&&el.classList.contains('gran'))grande(false)});
+ };
+ return{pon(){const c=$('#caja');if(!c)return;
+   if(typeof L==='undefined'||typeof MAPA==='undefined'){c.style.height='auto';c.innerHTML=`<div style="padding:16px"><p>El mapa no se ha podido cargar. Elige una instalación:</p><div class="row" style="margin-top:12px">${INST.map(i=>`<button class="btn alt" data-inst="${i.id}">${i.c}</button>`).join('')}</div></div>`;return}
+   c.append(el);if(!m)crea();else m.invalidateSize();
+   const f=futuros();for(const i of INST){const n=f.filter(p=>p.inst===i.id&&libres(p)>0&&!p.yo).length,e=pins[i.id].getElement();e.innerHTML=`<span class="pin ${n?'':'none'} ${i.abajo?'abajo':''}"><b>${n}</b>${i.c}</span>`;e.setAttribute('aria-label',`${i.n}: ${n} ${n===1?'partido':'partidos'} con plazas`)}},
+  cierra(){if(el.classList.contains('gran'))grande(false)}}
+})();
+
+const V={
+inicio(){const f=futuros(),u=f.filter(p=>!p.yo&&libres(p)>0&&libres(p)<3),m=f.filter(p=>p.yo)[0],yo=almacen.yo().nombre;
+ return`<header id="top"><h1>Ávila en Juego</h1><p>${yo?'Hola, '+esc(yo)+'. ':''}Toca un sitio del mapa y únete a un partido.</p></header><div id="caja"></div>
+ ${m?`<button id="aviso" data-ir="mis-partidos">${DEP[m.dep].i}<span><b>Tu próximo partido</b><br>${DEP[m.dep].n}, ${dia(m.t).toLowerCase()} a las ${hora(m.t)}</span>${I('<path d="m9 5 7 7-7 7"/>')}</button>`:''}
+ <section><h2>Falta gente ya</h2>${espera()?espera():u.length?`<ul class="list">${u.map(fila).join('')}</ul>`:`<div class="empty"><p>${f.length?'Ahora mismo no hay partidos a falta de uno o dos jugadores.':'Todavía no hay ningún partido. Crea el primero y compártelo por WhatsApp.'}</p><button class="btn" data-ir="${f.length?'descubrir':'crear'}">${f.length?'Ver todos los partidos':'Crear partido'}</button></div>`}</section>
+ ${DEMO?'<section class="soft small">Prototipo con partidos y jugadores de ejemplo.</section>':''}`},
+
+'mis-partidos'(){const no=fuera('Aquí verás los partidos en los que estás apuntado.');if(no)return`<section><h1>Mis partidos</h1>${no}</section>`;const h=almacen.hechos(),mios=almacen.partidos().filter(p=>p.yo),prox=mios.filter(p=>p.t>Date.now()).sort((a,b)=>a.t-b.t),pas=mios.filter(p=>p.t<=Date.now()).sort((a,b)=>b.t-a.t),pen=pas.filter(p=>!(p.id in h)),hechos=pas.filter(p=>p.id in h),a=prox[0];
+ const en=t=>{const n=Math.round((t-Date.now())/6e4);return n<60?`Empieza en ${n} min`:n<1440&&dia(t)==='Hoy'?`Empieza en ${Math.round(n/60)} h`:dia(t)};
+ return`<section><h1>Mis partidos</h1>
+ ${pen.length?`<div class="empty"><h3>¿Jugaste?</h3><ul class="list" style="margin-top:4px">${pen.map(p=>`<li class="m"><span class="ic">${DEP[p.dep].i}</span><div><h3>${DEP[p.dep].n}</h3>${dia(p.t)}, ${hora(p.t)}<br><span class="soft">${esc(inst(p.inst).n)}</span></div><div class="row" style="grid-column:1/-1"><button class="btn" style="margin:8px 0 0" data-si="${esc(p.id)}">Sí, jugué</button><button class="btn alt" style="margin:8px 0 0" data-no="${esc(p.id)}">No fui</button></div></li>`).join('')}</ul></div>`:''}
+ <div class="seg" role="group" aria-label="Qué partidos ver"><button data-mp="prox" aria-pressed="${MP==='prox'}">Próximos (${prox.length})</button><button data-mp="hechos" aria-pressed="${MP==='hechos'}">Jugados (${hechos.length})</button></div>
+ ${MP==='prox'?(a?`<div class="next"><span>Tu próximo partido${a.mio?', lo organizas tú':''}</span><h2>${DEP[a.dep].n}</h2><p class="cu">${en(a.t)}, a las ${hora(a.t)}</p><p>${esc(inst(a.inst).n)}</p><div class="bar"><i style="width:${ocup(a)/a.plazas*100}%"></i></div><p>${ocup(a)} de ${a.plazas} jugadores. ${faltan(libres(a))}.</p><div class="row"><button class="btn" data-ver="${esc(a.id)}">Ver partido</button><a class="btn alt" href="${mapaDe(inst(a.inst))}" target="_blank" rel="noopener">Cómo llegar</a></div></div>${prox.length>1?`<h2 style="margin-top:26px">Después</h2><ul class="list">${prox.slice(1).map(fila).join('')}</ul>`:''}`:`<div class="empty"><h3>No estás apuntado a ningún partido</h3><p>Únete a uno o crea el tuyo, y aparecerá aquí.</p><div class="row"><button class="btn" data-ir="descubrir">Buscar partido</button><button class="btn alt" data-ir="crear">Crear partido</button></div></div>`)
+ :hechos.length?`<ul class="list">${hechos.map(p=>`<li class="m"><span class="ic">${DEP[p.dep].i}</span><div><h3>${DEP[p.dep].n}</h3>${dia(p.t)}, ${hora(p.t)}<br><span class="soft">${esc(inst(p.inst).n)}</span></div><b>${h[p.id]?'+'+(PTS.jugar+(p.mio?PTS.organizar:0))+' puntos':'No fuiste'}</b></li>`).join('')}</ul>`:'<div class="empty"><p>Aquí verás los partidos que ya hayas jugado.</p></div>'}</section>`},
+
+descubrir(){return`<section><h1>Descubrir</h1><label for="q">Buscar</label><input id="q" type="search" placeholder="Pádel, San Antonio…" value="${esc(F.q)}">
+ <div class="chips" role="group" aria-label="Deporte">${[['','Todos'],...Object.entries(DEP).map(([k,d])=>[k,d.n])].map(([k,n])=>`<button data-dep="${k}" aria-pressed="${F.dep===k}">${n}</button>`).join('')}</div>
+ <div class="two"><div><label for="fi">Instalación</label><select id="fi"><option value="">Todas</option>${INST.map(i=>`<option value="${i.id}" ${F.inst===i.id?'selected':''}>${i.n}</option>`).join('')}</select></div>
+ <div><label for="fn">Nivel</label><select id="fn"><option value="">Cualquiera</option>${NIV.map((n,k)=>k?`<option value="${k}" ${F.niv==k?'selected':''}>${n}</option>`:'').join('')}</select></div></div></section><section id="res" aria-live="polite"></section>`},
+
+crear(){return`<section><h1>Crear partido</h1><form id="fc" novalidate>
+ <label for="c-dep">Deporte</label><select id="c-dep">${Object.entries(DEP).filter(([k])=>k!=='senior'&&k!=='adaptado').map(([k,d])=>`<option value="${k}" ${B.dep===k?'selected':''}>${d.n}</option>`).join('')}</select>
+ <label for="c-inst">Instalación</label><select id="c-inst">${INST.map(i=>`<option value="${i.id}" ${B.inst===i.id?'selected':''}>${i.n}</option>`).join('')}</select>
+ <div class="two"><div><label for="c-dia">Día</label><input id="c-dia" type="date" min="${isoDia(new Date())}" value="${esc(B.dia)}"></div><div><label for="c-hora">Hora</label><input id="c-hora" type="time" value="${esc(B.hora)}"></div>
+ <div><label for="c-plazas">Jugadores (contigo)</label><input id="c-plazas" type="number" inputmode="numeric" min="2" max="30" value="${esc(B.plazas)}"></div>
+ <div><label for="c-niv">Nivel</label><select id="c-niv">${NIV.map((n,k)=>`<option value="${k}" ${B.niv==k?'selected':''}>${n}</option>`).join('')}</select></div></div>
+ <label for="c-nota">Nota para los jugadores (opcional)</label><textarea id="c-nota" rows="3" maxlength="240" placeholder="Qué traer, dónde quedáis…">${esc(B.nota)}</textarea>
+ <p class="err" id="ce" role="alert"></p><button class="btn" style="width:100%">Publicar partido</button>
+ <p class="soft small" style="margin-top:14px">Publicar el partido no reserva la pista. La reserva se hace con la instalación.</p></form></section>`},
+
+perfil(){const no=fuera('Tu perfil guarda tus partidos, tus puntos y tus logros.');if(no)return`<section><h1>Perfil</h1>${no}<p style="margin-top:20px"><button class="btn alt" data-priv>Privacidad</button></p></section>`;const h=almacen.hechos(),ps=almacen.partidos(),pas=ps.filter(p=>p.yo&&p.t<Date.now()).sort((a,b)=>b.t-a.t);
+ const pen=pas.filter(p=>!(p.id in h)),jug=pas.filter(p=>h[p.id]),org=jug.filter(p=>p.mio).length;
+ const pts=jug.length*PTS.jugar+org*PTS.organizar,niv=Math.floor(pts/50)+1,resto=pts%50;
+ const sem=t=>{const d=new Date(t);d.setHours(12,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);return Math.round(d/6048e5)};
+ const W=[...new Set(jug.map(p=>sem(p.t)))].sort((a,b)=>a-b);let r=0,best=0;W.forEach((w,k)=>{r=k&&w===W[k-1]+1?r+1:1;best=Math.max(best,r)});
+ const L=[['Primera jugada','Juega tu primer partido',jug.length,1],['En racha','Juega tres semanas seguidas',best,3],['Equipo completo','Juega un partido con todas las plazas llenas',jug.some(p=>libres(p)<1)?1:0,1],['Capitán','Organiza y juega tres partidos',org,3]];
+ return`<div id="pband"><div class="row sp"><h1>${esc(almacen.yo().nombre||'Tu perfil')}</h1><button class="btn" data-nombre>${almacen.yo().nombre?'Cambiar nombre':'Poner nombre'}</button></div>
+ <div class="row" style="margin-top:18px;align-items:end"><span class="pts">${pts}</span><span>puntos<br>Nivel ${niv}</span></div><div class="bar"><i style="width:${resto*2}%"></i></div><p>${50-resto} puntos para el nivel ${niv+1}</p>
+ <div class="stats"><span><b>${jug.length}</b>${jug.length===1?'jugado':'jugados'}</span><span><b>${org}</b>${org===1?'organizado':'organizados'}</span><span><b>–</b>valoración</span></div></div>
+ ${pen.length?`<button id="aviso" data-ir="mis-partidos"><span><b>${pen.length===1?'Tienes un partido':'Tienes '+pen.length+' partidos'} sin confirmar</b><br>Dinos si jugaste y suma los puntos</span>${I('<path d="m9 5 7 7-7 7"/>')}</button>`:''}
+ <section><h2>Logros</h2><div style="margin-top:10px">${L.map(([n,d,v,g])=>`<div class="ach ${v>=g?'':'no'}"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M12 24 7 41l9-3 5 5 3-15zM32 24l5 17-9-3-5 5-3-15z" fill="var(--court)"/><circle cx="22" cy="18" r="16" fill="var(--ball)"/><path d="m15 18 5 5 9-10" fill="none" stroke="#0d1b3e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>${n}</h3><span class="soft">${d}</span></div><b>${v>=g?'Logrado':Math.min(v,g)+' de '+g}</b></div>`).join('')}</div></section>
+ <section class="soft"><p>Cada partido jugado suma ${PTS.jugar} puntos, y ${PTS.organizar} más si lo organizas tú. La valoración llegará cuando haya otros jugadores reales que puedan puntuarte.</p>${DEMO?'<p style="margin:18px 0"><button class="btn alt" data-reset>Empezar de cero</button></p>':`${almacen.anonimo()?'<p style="margin-top:12px">Has entrado solo con tu nombre: tu cuenta vive en este navegador. Si borras sus datos, la pierdes.</p>':''}<div class="row" style="margin:18px 0"><button class="btn alt" data-priv>Privacidad</button>${almacen.anonimo()?'':'<button class="btn alt" data-cerrarses>Cerrar sesión</button>'}<button class="btn bad" data-borrar>Borrar mi cuenta</button></div>`}</section>`}};
+
+const pintaRes=()=>{const nrm=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),q=nrm(F.q.trim());
+ const r=futuros().filter(p=>(!F.dep||p.dep===F.dep)&&(!F.inst||p.inst===F.inst)&&(F.niv===''||p.niv==F.niv||p.niv===0)&&(!q||nrm(DEP[p.dep].n+' '+inst(p.inst).n+' '+p.nota).includes(q)));
+ $('#res').innerHTML=espera()?espera():r.length?`<p class="soft">${r.length} ${r.length===1?'actividad':'actividades'}</p>${[...new Set(r.map(p=>dia(p.t)))].map(d=>`<h2 class="dia">${d}</h2><ul class="list">${r.filter(p=>dia(p.t)===d).map(fila).join('')}</ul>`).join('')}`:`<div class="empty"><h3>${futuros().length?'No hay nada con estos filtros':'Todavía no hay partidos'}</h3><p>${futuros().length?'Quita alguno o crea tú el partido.':'Crea el primero y compártelo por WhatsApp.'}</p><div class="row">${futuros().length?'<button class="btn" data-limpiar>Quitar filtros</button>':''}<button class="btn alt" data-ir="crear">Crear partido</button></div></div>`};
+
+const TABS=[['inicio','Inicio','<path d="M3 11 12 3l9 8M5.5 9.500V20h13V9.500M10 20v-6h4v6"/>'],['descubrir','Descubrir','<circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4.5 4.5"/>'],['crear','Crear','<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>'],['mis-partidos','Mis partidos','<rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 10h17M8 2.5v4M16 2.5v4M8.5 15.5l2.5 2.5 4.5-5"/>'],['perfil','Perfil','<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/>']];
+const ruta=()=>{const h=location.hash.slice(1);return V[h]?h:'inicio'};
+const pinta=(arriba)=>{const r=ruta();if(r!=='inicio')mapa.cierra();app.innerHTML=V[r]();if(r==='descubrir')pintaRes();if(r==='inicio')mapa.pon();const nm=futuros().filter(p=>p.yo).length;
+ $('#tabs').innerHTML=TABS.map(([k,n,p])=>`<a href="#${k}" ${k===r?'aria-current="page"':''}>${I(p)}${n}${k==='mis-partidos'&&nm?`<b aria-label="${nm} próximos">${nm}</b>`:''}</a>`).join('');if(arriba){scrollTo(0,0);app.focus({preventScroll:true})}};
+const ir=r=>{if(ruta()===r)pinta(1);else location.hash=r};
+
+/* ───────── 5. VENTANAS Y ACCIONES ───────── */
+const abre=h=>{dlg.innerHTML=h;if(!dlg.open)dlg.showModal();dlg.scrollTop=0};
+const ver=id=>{const p=almacen.get(id);if(!p)return;const n=libres(p),i=inst(p.inst),yo=almacen.yo().nombre;
+ abre(`<div class="row sp"><h2 id="dt">${DEP[p.dep].n}</h2><button class="btn alt" data-cerrar>Cerrar</button></div>
+ <dl><dt>Cuándo</dt><dd>${dia(p.t)}, ${hora(p.t)}</dd><dt>Dónde</dt><dd>${i.n}<br><a href="${mapaDe(i)}" target="_blank" rel="noopener" style="color:var(--act)">Cómo llegar</a></dd>
+ <dt>Nivel</dt><dd>${NIV[p.niv]||NIV[0]}</dd>${almacen.dentro()?`<dt>Organiza</dt><dd>${p.mio?'Tú':p.tec?'Técnico deportivo':esc(p.org||'Cuenta borrada')}</dd>`:''}${p.nota?`<dt>Nota</dt><dd>${esc(p.nota)}</dd>`:''}</dl>
+ <h3>${ocup(p)} de ${p.plazas} jugadores</h3><ul class="seats">${p.yo?`<li class="me">${esc(yo||'Tú')}</li>`:''}${p.jug.map(j=>`<li>${esc(j)}</li>`).join('')}${n>0?`<li class="free">${n===1?'1 plaza libre':n+' plazas libres'}</li>`:''}</ul>${almacen.dentro()?'':'<p class="soft" style="margin-bottom:16px">Entra para ver quién va.</p>'}
+ <div class="row">${p.mio?`<button class="btn bad" data-anular="${esc(p.id)}">Anular partido</button>`:p.yo?`<button class="btn bad" data-salir="${esc(p.id)}">Salir del partido</button>`:n>0?`<button class="btn" data-unir="${esc(p.id)}">Unirme</button>`:'<p>Este partido está completo.</p>'}<button class="btn alt" data-copiar="${esc(p.id)}">Copiar para WhatsApp</button></div>`)};
+const verInst=id=>{const i=inst(id),l=futuros().filter(p=>p.inst===i.id);
+ abre(`<div class="row sp" style="flex-wrap:nowrap"><h2 id="dt">${i.n}</h2><button class="btn alt" data-cerrar>Cerrar</button></div>${l.length?`<ul class="list">${l.map(fila).join('')}</ul>`:'<p style="margin:16px 0">Aún no hay partidos aquí. Crea el primero.</p>'}<div class="row" style="margin-top:10px"><button class="btn" data-aqui="${i.id}">Crear partido aquí</button><a class="btn alt" href="${mapaDe(i)}" target="_blank" rel="noopener">Cómo llegar</a></div>`)};
+let trasNombre;
+const pideNombre=f=>{trasNombre=f;abre(`<form id="fnom"><h2 id="dt">¿Cómo te llamas?</h2><p class="soft">Es el nombre que verán los demás jugadores.</p><label for="nom">Nombre</label><input id="nom" maxlength="24" autocomplete="given-name" value="${esc(almacen.yo().nombre||almacen.sugerido())}" required><div class="row" style="margin-top:18px"><button class="btn">Guardar</button><button type="button" class="btn alt" data-cerrar>Cancelar</button></div></form>`);$('#nom').focus()};
+const pregunta=(t,d,a,ok)=>abre(`<h2 id="dt">${t}</h2><p style="margin:10px 0 20px">${d}</p><div class="row"><button class="btn bad" ${a}>${ok}</button><button class="btn alt" data-cerrar>Volver</button></div>`);
+/* Entrar. Si hay que ir a Google y volver, se apunta en sessionStorage lo que se estaba haciendo. */
+const VUELTA='aej-vuelta';let trasEntrar,plan;
+const pideEntrar=async(f,p)=>{trasEntrar=f;plan=p||{};abre('<h2 id="dt">Entrar</h2><p style="margin:12px 0">Cargando…</p>');let m;
+ try{m=await almacen.metodos()}catch(e){return abre(`<h2 id="dt">Entrar</h2><p style="margin:12px 0 18px">${esc(e.message)}</p><button class="btn alt" data-cerrar>Cerrar</button>`)}
+ if(!dlg.open)return;
+ abre(`<div class="row sp"><h2 id="dt">Entra para jugar</h2><button class="btn alt" data-cerrar>Cerrar</button></div>${m.google||m.anon?`<label class="ok" for="acepto"><input id="acepto" type="checkbox"><span>Tengo 14 años o más y acepto la <button type="button" class="lk" data-priv>política de privacidad</button></span></label><p class="err" id="ee" role="alert" style="margin:0"></p>
+ <div style="display:grid;gap:10px">${m.google?'<button class="btn" data-modo="google">Continuar con Google</button>':''}${m.anon?`<button class="btn ${m.google?'alt':''}" data-modo="anon">Entrar solo con mi nombre</button><p class="soft small">Con solo tu nombre, la cuenta se queda en este navegador. Si borras sus datos, la pierdes.</p>`:''}</div>`:'<p style="margin:14px 0">Todavía no se puede entrar: falta activar el acceso en el servidor.</p>'}`)};
+const conCuenta=(f,p)=>{if(!almacen.dentro()){pideEntrar(()=>conCuenta(f,p),p);return}if(!almacen.yo().nombre){pideNombre(f);return}f()};
+const privacidad=()=>abre(`<div class="row sp"><h2 id="dt">Privacidad</h2>${$('#acepto')?'<button class="btn alt" data-volver>Volver</button>':'<button class="btn alt" data-cerrar>Cerrar</button>'}</div><div style="display:grid;gap:12px;margin-top:14px">
+ <p><b>Qué guardamos.</b> Tu nombre, los partidos que creas y en los que te apuntas, y si los jugaste. Si entras con Google, también tu correo, tu nombre y tu foto de Google.</p>
+ <p><b>Para qué.</b> Solo para organizar los partidos. No hay publicidad ni se venden datos.</p>
+ <p><b>Quién lo ve.</b> Tu nombre lo ven las personas que han entrado en la app. Tu correo no lo ve ningún jugador.</p>
+ <p><b>Dónde.</b> En Supabase, el servicio que aloja la base de datos.</p>
+ <p><b>Cómo borrarlo.</b> En Perfil, con «Borrar mi cuenta». Se borran tu cuenta, tu nombre, tus inscripciones y los partidos futuros que organices.</p>
+ <p>Ávila en Juego es un proyecto de fin de grado de Alex Sola, en fase de prueba.</p></div>`);
+/* Hace una acción que puede tardar o fallar, sin dejar pulsar dos veces */
+let ocupado=0;const hace=async(b,f)=>{if(ocupado)return;ocupado=1;if(b)b.disabled=true;try{await f()}catch(e){toast(e.message);refresca()}finally{ocupado=0;if(b)b.disabled=false}};
+const unir=(id,b)=>conCuenta(()=>hace(b,async()=>{const ok=await almacen.unirse(id);dlg.close();const p=almacen.get(id);refresca();toast(ok&&p?`Apuntado: ${DEP[p.dep].n}, ${dia(p.t).toLowerCase()} a las ${hora(p.t)}`:'Ya no quedan plazas en este partido')}),{unir:id});
+const publicar=b=>conCuenta(()=>hace(b,async()=>{const p=await almacen.crear({dep:B.dep,inst:B.inst,t:new Date(B.dia+'T'+B.hora).getTime(),plazas:Number(B.plazas),niv:Number(B.niv),nota:B.nota.trim()});B=vacio();Object.assign(F,{dep:'',niv:'',q:'',inst:''});MP='prox';dlg.close();ir('mis-partidos');setTimeout(()=>ver(p.id),60)}),{publicar:1});
+const refresca=()=>{if(ruta()==='descubrir')pintaRes();else if(ruta()!=='crear')pinta()};
+
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(e.target===dlg)return dlg.close();if(!b)return;const d=b.dataset;
+ if('ver'in d)ver(d.ver);
+ else if('unir'in d)unir(d.unir,b);
+ else if('inst'in d)verInst(d.inst);
+ else if('aqui'in d){B.inst=d.aqui;dlg.close();ir('crear')}
+ else if('mp'in d){MP=d.mp;pinta()}
+ else if('dep'in d){F.dep=d.dep;document.querySelectorAll('[data-dep]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.dep===F.dep));pintaRes()}
+ else if('limpiar'in d){Object.assign(F,{dep:'',niv:'',q:'',inst:''});pinta()}
+ else if('ir'in d)ir(d.ir);
+ else if('cerrar'in d)dlg.close();
+ else if('salir'in d)hace(b,async()=>{await almacen.salir(d.salir);dlg.close();refresca();toast('Has salido del partido. Tu plaza queda libre.')});
+ else if('anular'in d)pregunta('¿Anular el partido?','Se borrará para todos y no se puede recuperar.',`data-anularsi="${esc(d.anular)}"`,'Sí, anular');
+ else if('anularsi'in d)hace(b,async()=>{await almacen.anular(d.anularsi);dlg.close();refresca();toast('Partido anulado')});
+ else if('si'in d)hace(b,async()=>{await almacen.confirmar(d.si,1);MP='hechos';pinta();toast(`+${PTS.jugar+(almacen.get(d.si).mio?PTS.organizar:0)} puntos`)});
+ else if('no'in d)hace(b,async()=>{await almacen.confirmar(d.no,0);pinta()});
+ else if('otra'in d){almacen.reintentar();pinta();almacen.carga().then(refresca)}
+ else if('entrar'in d)conCuenta(()=>{dlg.close();pinta()});
+ else if('priv'in d)privacidad();
+ else if('volver'in d)pideEntrar(trasEntrar,plan);
+ else if('modo'in d){if(!$('#acepto').checked)return $('#ee').textContent='Marca la casilla para continuar.';
+  hace(b,async()=>{if(d.modo==='google')try{sessionStorage.setItem(VUELTA,JSON.stringify({...plan,B}))}catch{}await almacen.entrar(d.modo);if(d.modo!=='google'){const f=trasEntrar;trasEntrar=null;setTimeout(()=>f?f():dlg.close())}})}
+ else if('cerrarses'in d)hace(b,async()=>{await almacen.cerrarSesion();pinta(1);toast('Sesión cerrada')});
+ else if('borrar'in d)pregunta('¿Borrar tu cuenta?','Se borran tu nombre, tus puntos, tus inscripciones y los partidos que organizas. No se puede recuperar.','data-borrarsi','Sí, borrar mi cuenta');
+ else if('borrarsi'in d)hace(b,async()=>{await almacen.borrar();dlg.close();pinta(1);toast('Cuenta borrada')});
+ else if('nombre'in d)pideNombre();
+ else if('reset'in d)pregunta('¿Empezar de cero?','Se borran tu nombre, tus partidos y tus puntos en este dispositivo.','data-resetsi','Sí, borrar todo');
+ else if('resetsi'in d){almacen.reiniciar();dlg.close();pinta(1);toast('Todo como al principio')}
+ else if('copiar'in d){const p=almacen.get(d.copiar),t=`${DEP[p.dep].n} en ${inst(p.inst).n}. ${dia(p.t)} a las ${hora(p.t)}. ${libres(p)>0?faltan(libres(p))+(libres(p)===1?' jugador':' jugadores'):'Completo'}. ¿Te apuntas?`;
+  const ok=()=>{b.textContent='Copiado'},no=()=>{b.textContent='No se pudo copiar'};try{navigator.clipboard.writeText(t).then(ok,no)}catch{no()}}
+});
+document.addEventListener('submit',e=>{e.preventDefault();
+ if(e.target.id==='fnom'){const n=$('#nom').value.trim();if(!n)return;hace(e.submitter,async()=>{await almacen.nombre(n);const f=trasNombre;trasNombre=null;dlg.close();refresca();if(f)setTimeout(f)})}
+ if(e.target.id==='fc'){const t=new Date(B.dia+'T'+B.hora).getTime(),n=Number(B.plazas),bad=!B.dia||!B.hora||isNaN(t)?'Elige día y hora.':t<Date.now()?'Esa hora ya ha pasado. Elige una más tarde.':!Number.isInteger(n)||n<2||n>30?'Los jugadores tienen que ser entre 2 y 30.':'';
+  $('#ce').textContent=bad;if(bad)return;
+  publicar(e.submitter)}
+});
+document.addEventListener('input',e=>{const i=e.target.id;
+ if(i==='q'){F.q=e.target.value;pintaRes()}else if(i==='fi'){F.inst=e.target.value;pintaRes()}else if(i==='fn'){F.niv=e.target.value;pintaRes()}
+ else if(i.startsWith('c-')){$('#ce').textContent='';B[i.slice(2)]=e.target.value;if(i==='c-dep'){B.plazas=DEP[B.dep].max;$('#c-plazas').value=B.plazas}}
+});
+addEventListener('hashchange',()=>pinta(1));
+const hot=window.claude?.hot,arranca=d=>{if(d?.B)B=d.B;if(d?.F)Object.assign(F,d.F);pinta();
+ const sinc=async()=>{if(document.visibilityState==='visible'&&!ocupado&&await almacen.carga()&&!dlg.open)refresca()};
+ almacen.arranca(sinc).catch(()=>{}).then(()=>{let v;try{v=JSON.parse(sessionStorage.getItem(VUELTA));sessionStorage.removeItem(VUELTA)}catch{}
+  if(v&&almacen.dentro()){B=v.B||B;if(v.unir)unir(v.unir);else if(v.publicar)publicar();else conCuenta(()=>pinta())}
+  refresca();if(!DEMO){setInterval(sinc,20000);document.addEventListener('visibilitychange',sinc)}})};
+hot?.snapshot?.(()=>({B,F}));
+if(hot?.ready)hot.ready(arranca);else arranca(hot?.data);
+}
+</script></body></html>
